@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { ORG } from "@/lib/config";
+import { ORG, filled } from "@/lib/config";
 import { CONTENT as C } from "@/lib/content";
 import ContactForm from "./ContactForm";
 import Donate from "./Donate";
 
 // Shows the photo when a path is set in lib/config.js, otherwise a placeholder block
 function Pic({ src, label, alt, className = "" }) {
-  if (src) return <img className={"pic " + className} src={src} alt={alt || label} loading="lazy" />;
-  return <div className={"ph " + className}>Photo placeholder: {label}</div>;
+  if (!src) return null;
+  return <img className={"pic " + className} src={src} alt={alt || label} loading="lazy" />;
 }
 
 const Head = ({ tag, title, light }) => (
@@ -21,8 +21,17 @@ const Head = ({ tag, title, light }) => (
 
 export default function Site() {
   const [open, setOpen] = useState(false);
+  const [interest, setInterest] = useState(null);
   const close = () => setOpen(false);
   const im = ORG.images;
+  const show = ORG.show || {};
+  const hasResources = C.resources.items.some((r) => r.href);
+  const hidden = new Set([!show.impact && "#impact", !hasResources && "#resources"].filter(Boolean));
+  const nav = C.nav.filter(([, h]) => !hidden.has(h));
+  const pick = (label) => () => { setInterest(label); close(); };
+  const phoneHref = (v) => "tel:" + String(v).replace(/[^\d+]/g, "");
+  const waHref = (v) => "https://wa.me/" + String(v).replace(/\D/g, "");
+  const gallery = im.gallery.map((src, i) => [src, i]).filter(([src]) => src);
 
   return (
     <>
@@ -30,9 +39,9 @@ export default function Site() {
         <div className="wrap bar">
           <a className="logo" href="#top" onClick={close}>{ORG.name}</a>
           <nav className={open ? "open" : ""} aria-label="Main">
-            {C.nav.map(([l, h]) => <a key={h} href={h} onClick={close}>{l}</a>)}
+            {nav.map(([l, h]) => <a key={h} href={h} onClick={close}>{l}</a>)}
           </nav>
-          <a className="btn small" href="#partnerships" onClick={close}>Partner with us</a>
+          <a className="btn small" href="#contact" onClick={close}>Contact us</a>
           <button className="menu" aria-label="Menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}><i /><i /><i /></button>
         </div>
       </header>
@@ -43,7 +52,7 @@ export default function Site() {
             <h1>{C.hero.title.map((l, i) => <span key={i}>{l}<br /></span>)}</h1>
             <p>{C.hero.text}</p>
             <div className="row">
-              <a className="btn" href="#partnerships">{C.hero.cta1}</a>
+              <a className="btn" href="#contact">{C.hero.cta1}</a>
               <a className="btn alt" href="#programs">{C.hero.cta2}</a>
             </div>
           </div>
@@ -88,12 +97,13 @@ export default function Site() {
                 {C.featured.facts.map(([h, p]) => <div key={h} className="card"><h3>{h}</h3><p>{p}</p></div>)}
               </div>
               <p className="m">{C.featured.more}</p>
-              <a className="btn" href="#partnerships">{C.featured.cta}</a>
+              <a className="btn" href="#contact" onClick={pick("Sponsorship")}>{C.featured.cta}</a>
             </div>
             <Pic src={im.featured} label="competition or rehearsal" alt={ORG.alts.featured} className="top" />
           </div>
         </section>
 
+        {show.impact && (
         <section id="impact" className="deep">
           <div className="wrap">
             <Head tag={C.impact.tag} title={C.impact.title} light />
@@ -103,6 +113,7 @@ export default function Site() {
             <p className="m" style={{ maxWidth: "62ch" }}>{C.impact.text}</p>
           </div>
         </section>
+        )}
 
         <section>
           <div className="wrap split">
@@ -137,6 +148,7 @@ export default function Site() {
           </div>
         </section>
 
+        {show.stories && (
         <section className="paper">
           <div className="wrap">
             <Head tag={C.stories.tag} title={C.stories.title} />
@@ -147,15 +159,18 @@ export default function Site() {
             </div>
           </div>
         </section>
+        )}
 
         <section id="partnerships" className="deep">
           <div className="wrap">
             <Head tag={C.partnerships.tag} title={C.partnerships.title} light />
             <p className="m" style={{ maxWidth: "62ch" }}>{C.partnerships.text}</p>
             <div className="grid on-dark" style={{ margin: "26px 0" }}>
-              {C.partnerships.items.map(([h, p]) => <div key={h} className="card"><h3>{h}</h3><p>{p}</p></div>)}
+              {C.partnerships.items.map(([h, p]) => (
+                <div key={h} className="card"><h3>{h}</h3><p>{p}</p><a className="more" href="#contact" onClick={pick(h)}>Talk to us about this</a></div>
+              ))}
             </div>
-            <a className="btn" href="#contact">{C.partnerships.cta}</a>
+            <a className="btn" href="#contact" onClick={pick(ORG.interests[0])}>{C.partnerships.cta}</a>
           </div>
         </section>
 
@@ -171,6 +186,7 @@ export default function Site() {
           </div>
         </section>
 
+        {hasResources && (
         <section id="resources" className="paper">
           <div className="wrap">
             <Head tag={C.resources.tag} title={C.resources.title} />
@@ -184,7 +200,9 @@ export default function Site() {
             </div>
           </div>
         </section>
+        )}
 
+        {show.involved && (
         <section id="get-involved">
           <div className="wrap">
             <Head tag={C.involved.tag} title={C.involved.title} />
@@ -194,6 +212,7 @@ export default function Site() {
             </div>
           </div>
         </section>
+        )}
 
         <Donate />
 
@@ -201,7 +220,7 @@ export default function Site() {
           <div className="wrap">
             <Head tag={C.gallery.tag} title={C.gallery.title} />
             <div className="gal">
-              {im.gallery.map((src, i) => <Pic key={i} src={src} label={`gallery photo ${i + 1}`} alt={ORG.alts.gallery[i]} />)}
+              {gallery.map(([src, i]) => <Pic key={i} src={src} label={`gallery photo ${i + 1}`} alt={ORG.alts.gallery[i]} />)}
             </div>
           </div>
         </section>
@@ -211,33 +230,35 @@ export default function Site() {
             <div>
               <Head tag={C.contact.tag} title={C.contact.title} />
               <p className="lead">{C.contact.text}</p>
-              <p>
-                <b>{ORG.location}</b><br />
-                {ORG.email}<br />
-                {ORG.phone}<br />
-                {ORG.whatsapp}
-                {ORG.social.length > 0 && <><br />{ORG.social.map((s, i) => <span key={s.url}>{i > 0 && " | "}<a href={s.url} target="_blank" rel="noopener noreferrer">{s.label}</a></span>)}</>}
+              <p className="reach">
+                {filled(ORG.location) && <><b>{ORG.location}</b><br /></>}
+                {filled(ORG.email) && <><a href={`mailto:${ORG.email}`}>{ORG.email}</a><br /></>}
+                {filled(ORG.phone) && <><a href={phoneHref(ORG.phone)}>{ORG.phone}</a><br /></>}
+                {filled(ORG.whatsapp) && <><a href={waHref(ORG.whatsapp)} target="_blank" rel="noopener noreferrer">WhatsApp: {ORG.whatsapp}</a><br /></>}
+                {ORG.social.length > 0 && ORG.social.map((x, i) => <span key={x.url}>{i > 0 && " | "}<a href={x.url} target="_blank" rel="noopener noreferrer">{x.label}</a></span>)}
               </p>
             </div>
-            <ContactForm />
+            <ContactForm interest={interest} />
           </div>
         </section>
 
+        {show.closingBand && (
         <section className="cta">
           <div className="wrap">
             <h2>{C.cta.title}</h2>
             <p>{C.cta.text}</p>
-            <a className="btn" href="#partnerships">{C.cta.cta1}</a>{" "}
+            <a className="btn" href="#contact">{C.cta.cta1}</a>{" "}
             <a className="btn alt" href="#donate">{C.cta.cta2}</a>
           </div>
         </section>
+        )}
       </main>
 
       <footer>
         <div className="wrap grid4">
           <div><h3>{ORG.name}</h3><p>{ORG.tagline}</p></div>
-          <div><h3>About</h3><a href="#about">Who we are</a><a href="#programs">Programs</a><a href="#impact">Impact</a></div>
-          <div><h3>Get involved</h3><a href="#events">Events</a><a href="#partnerships">Partnerships</a><a href="#donate">Donate</a><a href="#resources">Resources</a></div>
+          <div><h3>About</h3><a href="#about">Who we are</a><a href="#programs">Programs</a>{show.impact && <a href="#impact">Impact</a>}</div>
+          <div><h3>Get involved</h3><a href="#events">Events</a><a href="#partnerships">Partnerships</a><a href="#donate">Donate</a>{hasResources && <a href="#resources">Resources</a>}</div>
           <div><h3>Contact</h3><a href="#contact">Get in touch</a></div>
         </div>
         <div className="wrap legal">&copy; {new Date().getFullYear()} {ORG.name}. {C.footer.rights}</div>

@@ -32,30 +32,43 @@ export async function POST(req) {
 
   const row = { name, organization, email, phone, interest, message };
 
+  // 1. Save to the database. A failure here is logged with the real reason (see Vercel > Logs)
+  //    but does not lose the message: the team email below still goes out.
+  let saved = false;
+  let totals = null;
   try {
-    const { error } = await getDb().from("inquiries").insert(row);
+    const db = getDb();
+    const { error } = await db.from("inquiries").insert(row);
     if (error) throw error;
-  } catch (e) {
-    console.error("Message save failed", e);
-    return NextResponse.json({ error: "server" }, { status: 500 });
-  }
-
-  let emailSent = false;
-  try {
-    // Running totals for the team notification (skipped quietly if the query fails)
-    let totals = null;
+    saved = true;
     try {
-      const { data } = await getDb().from("inquiries").select("created_at");
+      const { data } = await db.from("inquiries").select("created_at");
       if (data) {
         const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
         totals = { all: data.length, week: data.filter((x) => new Date(x.created_at).getTime() >= weekAgo).length };
       }
     } catch {}
-    emailSent = await sendConfirmation(row);
-    await notifyTeam(row, totals);
   } catch (e) {
-    console.error("Message email failed", e);
+    console.error("Message save failed:", e?.message || e, e?.details || "", e?.hint || "", e?.code || "");
   }
 
-  return NextResponse.json({ ok: true, emailSent });
+  // 2. Emails
+  let confirmationSent = false;
+  let teamSent = false;
+  try {
+    confirmationSent = await sendConfirmation(row);
+  } catch (e) {
+    console.error("Confirmation email failed:", e?.message || e);
+  }
+  try {
+    teamSent = Boolean(await notifyTeam(row, totals));
+  } catch (e) {
+    console.error("Team email failed:", e?.message || e);
+  }
+
+  // Only report an error when the message reached nobody
+  if (!saved && !teamSent) {
+    return NextResponse.json({ error: "server" }, { status: 500 });
+  }
+  return NextResponse.json({ ok: true, emailSent: confirmationSent });
 }
